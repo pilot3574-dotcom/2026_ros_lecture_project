@@ -1,0 +1,119 @@
+Joint: base_joint
+  Type   : fixed
+  Parent : base_footprint
+  Child  : base_link
+  Origin : {'xyz': '0 0 0', 'rpy': '0 0 0'}
+  Axis   : None
+  Limit  : None
+
+Joint: joint1
+  Type   : revolute
+  Parent : base_link
+  Child  : link1
+  Origin : {'xyz': '0 0 0.028505', 'rpy': '0 0 0'}
+  Axis   : {'xyz': '0 0 1'}
+  Limit  : {'lower': '-2.09', 'upper': '2.09', 'effort': '1000', 'velocity': '10'}
+
+Joint: joint2
+  Type   : revolute
+  Parent : link1
+  Child  : link2
+  Origin : {'xyz': '0 0 0.0361', 'rpy': '0 0 0'}
+  Axis   : {'xyz': '1 0 0'}
+  Limit  : {'lower': '-1.57', 'upper': '1.57', 'effort': '1000', 'velocity': '10'}
+
+Joint: joint3
+  Type   : revolute
+  Parent : link2
+  Child  : link3
+  Origin : {'xyz': '0 0 0.10048', 'rpy': '0 0 0'}
+  Axis   : {'xyz': '1 0 0'}
+  Limit  : {'lower': '-2.09', 'upper': '2.09', 'effort': '1000', 'velocity': '10'}
+
+Joint: joint4
+  Type   : revolute
+  Parent : link3
+  Child  : link4
+  Origin : {'xyz': '0 0 0.094714', 'rpy': '0 0 0'}
+  Axis   : {'xyz': '1 0 0'}
+  Limit  : {'lower': '-2.09', 'upper': '2.09', 'effort': '1000', 'velocity': '10'}
+
+Joint: camera_joint
+  Type   : fixed
+  Parent : link4
+  Child  : camera_link
+  Origin : {'xyz': '0 -0.042169 0.046483', 'rpy': '0 0 0'}
+  Axis   : {'xyz': '0 0 0'}
+  Limit  : None
+
+Joint: joint5
+  Type   : revolute
+  Parent : link4
+  Child  : link5
+  Origin : {'xyz': '0 0 0.05071', 'rpy': '0 0 0'}
+  Axis   : {'xyz': '0 0 1'}
+  Limit  : {'lower': '-2.09', 'upper': '2.09', 'effort': '1000', 'velocity': '5'}
+
+Joint: grasping_frame_joint
+  Type   : fixed
+  Parent : link5
+  Child  : grasping_frame
+  Origin : {'xyz': '0 0 0.1126', 'rpy': '0 0 0'}
+  Axis   : None
+  Limit  : None
+
+Joint: gripper_base_joint
+  Type   : fixed
+  Parent : link5
+  Child  : gripper_base
+  Origin : {'xyz': '0 0 0', 'rpy': '0 0 0'}
+  Axis   : {'xyz': '0 0 0'}
+  Limit  : None
+
+Joint: r_joint
+  Type   : revolute
+  Parent : gripper_base
+  Child  : r_link
+  Origin : {'xyz': '0.01399 -0.00748 0.03255', 'rpy': '-1.5725 0.81063 0'}
+  Axis   : {'xyz': '0 0 -1'}
+  Limit  : {'lower': '-1.57', 'upper': '1.57', 'effort': '1000', 'velocity': '5'}
+
+Joint: r_in_joint
+  Type   : continuous
+  Parent : gripper_base
+  Child  : r_in_link
+  Origin : {'xyz': '0.00499 -0.0075 0.05152', 'rpy': '-1.5725 0.81127 0'}
+  Axis   : {'xyz': '0 0 -1'}
+  Limit  : None
+
+Joint: r_out_joint
+  Type   : continuous
+  Parent : r_in_link
+  Child  : r_out_link
+  Origin : {'xyz': '-0.01908 -0.02184 0.0045', 'rpy': '-3.1413 0 -2.5695'}
+  Axis   : {'xyz': '0 0 -1'}
+  Limit  : None
+
+Joint: l_joint
+  Type   : revolute
+  Parent : gripper_base
+  Child  : l_link
+  Origin : {'xyz': '-0.01401 -0.00603 0.03253', 'rpy': '1.5692 1.149 3.1416'}
+  Axis   : {'xyz': '0 0 -1'}
+  Limit  : {'lower': '-3.14', 'upper': '3.14', 'effort': '1000', 'velocity': '10'}
+
+Joint: l_in_joint
+  Type   : continuous
+  Parent : gripper_base
+  Child  : l_in_link
+  Origin : {'xyz': '-0.00502 -0.006 0.05152', 'rpy': '1.5719 0 3.1404'}
+  Axis   : {'xyz': '0 0 -1'}
+  Limit  : None
+
+Joint: l_out_joint
+  Type   : continuous
+  Parent : l_in_link
+  Child  : l_out_link
+  Origin : {'xyz': '0.0027 0.02888 0.003', 'rpy': '-0 0 1.7582'}
+  Axis   : {'xyz': '0 0 -1'}
+  Limit  : None

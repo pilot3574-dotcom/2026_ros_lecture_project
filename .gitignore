@@ -1,0 +1,23 @@
+# ROS 2 build files
+build/
+install/
+log/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+
+# Virtual environment
+venv/
+.venv/
+mediapipe_env/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+*.bak
