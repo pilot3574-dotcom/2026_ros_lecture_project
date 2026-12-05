@@ -1,131 +1,95 @@
-# 2026 ROS Lecture Project
-## ArmPi FPV - Human Motion Tracking & Robotic Arm Control
+# ArmPi FPV 웨어러블 제어 & 자동 Pick-and-Place 프로젝트
 
-ROS 2 기반의 ArmPi FPV 로봇팔 제어 프로젝트입니다.
+Ubuntu 22.04(ROS 2 Humble) 환경에서 웹캠 기반 사람 팔·손 추적(**Mode 1**)과 손가락 숫자 선택 기반 자동 물체 파지(**Mode 2**)를 통합 제어하는 프로젝트입니다.
 
-MediaPipe를 이용해 사람의 팔과 손가락 움직임을 인식하고,
-이를 ROS 2를 통해 로봇팔 관절 제어에 반영하는 것을 목표로 합니다.
+---
 
-## 1. Project Overview
+## 1. 시스템 구성 및 통신 구조
 
-### Mode 1. Human Motion Tracking (구현 중)
-- 웹캠 기반 사람 자세 인식
-- MediaPipe Pose를 이용한 어깨 및 팔꿈치 추적
-- MediaPipe Hand를 이용한 손가락 인식
-- ROS 2 JointState를 통한 관절 상태 전달
-- RViz2 로봇팔 시각화
+* **제어 PC (Ubuntu 22.04 / ROS 2 Humble):** MediaPipe 인식, 모드 전환 관리(ROS 2 Action), 파지 작업 스케줄링(ROS 2 Service)
+* **로봇 제어기 (Raspberry Pi 5 / ROS 1 Noetic Docker):** `rosbridge_websocket` (`192.168.100.2:9090`)을 통해 서보 명령(`/joint*_controller/command_duration`) 수신 및 로봇 카메라(`/usb_cam/image_raw/compressed`) 송신
 
-### Mode 2. Autonomous Pick & Place (향후 개발)
-- 로봇 카메라 기반 물체 인식
-- 물체 위치 추정 및 좌표 변환
-- Gazebo 시뮬레이션
-- 로봇팔 물체 파지 및 이동
+```text
+[웹캠 + MediaPipe (human_tracking.py)]
+   ├── Mode 1 (TRACKING): 어깨·팔꿈치·손목 실시간 추적 -> rosbridge 서보 제어
+   └── Mode 2 (AUTO): 손가락 1·2·3 인식 -> ROS 2 Service (/armpi/pick_object)
+                                                │
+[ROS 2 Action & Service 서버 (pick_place_node.py)] ◄──┘
+   ├── Action (/armpi/set_mode): TRACKING ↔ AUTO 전환 시 즉시 정지 및 홈 자세(REST_HOME_RAD) 복귀
+   └── Service (/armpi/pick_object): 로봇 카메라 기반 물체 인식 및 Pick & Place 실행 (구현 영역)
+```
 
-## 2. Development Environment
+---
 
-| Component | Version |
-|---|---|
-| OS | Ubuntu 22.04 |
-| ROS 2 | Humble |
-| Python | 3.10.12 |
-| MediaPipe | 1.2.3 |
-| OpenCV | 5.1.0.95 |
-| Robot | ArmPi FPV |
+## 2. 최초 설치 방법 (원클릭 세팅)
 
-팀 개발 환경은 ROS 2 Humble을 기준으로 통일하는 것을 권장합니다.
+반드시 홈 디렉토리 아래 **`~/armpi_ros2_ws`** 경로로 클론한 뒤 설치 스크립트를 실행해 주세요.
 
-## 3. Project Structure
+```bash
+cd ~
+git clone [https://github.com/pilot3574-dotcom/2026_ros_lecture_project.git](https://github.com/pilot3574-dotcom/2026_ros_lecture_project.git) armpi_ros2_ws
+cd ~/armpi_ros2_ws
+chmod +x setup_env.sh
+./setup_env.sh
+source ~/.bashrc
+```
 
-- models/: MediaPipe 인식 모델
-- scripts/: 로봇팔 제어 스크립트
-- src/armpi_fpv_description/: URDF, Mesh, ROS 2 패키지
-- human_tracking.py: 인간 동작 추적 메인 프로그램
-- hand_test.py: 손 인식 테스트
-- pose_test.py: 자세 인식 테스트
-- requirements.txt: Python 패키지 의존성
-- ArmPi_FPV_프로젝트_개발기록.md: 개발 기록
-- ArmPi_FPV_향후_개발_로드맵.md: 향후 개발 계획
+---
 
-## 4. Installation
+## 3. 실행 및 조작 방법
 
-### 4.1 ROS 2 Humble
+### ① 라즈베리파이(로봇) 측 확인
+유선 이더넷(`192.168.100.2`) 연결 후, 로봇 내부 Docker(`armpi_fpv`)에서 `rosbridge_websocket` 및 `usb_cam` 노드가 실행 중인지 확인합니다.
 
-Ubuntu 22.04 환경에 ROS 2 Humble을 설치합니다.
+### ② 제어 PC 실행
+터미널에 아래 명령어 한 단어만 입력하면 Action/Service 서버와 웹캠 제어 창이 동시에 실행됩니다.
+```bash
+armpi
+```
+*(RViz2 로봇 모델 시각화가 함께 필요할 경우: `ros2 launch armpi_fpv_description display.launch.py use_rviz:=true`)*
 
-공식 설치 문서:
-https://docs.ros.org/en/humble/Installation.html
+### ③ 키보드 단축키
+| 키 | 기능 |
+| :---: | :--- |
+| **`SPACE`** | **[Mode 1]** 실물 로봇 제어 시작(`ARMED`) / 즉시 일시정지(`PAUSED`) |
+| **`1`** | **Mode 1 (`TRACKING`)** 전환 (안전 정지 → 홈 복귀 후 팔 추적 모드 활성화) |
+| **`2`** | **Mode 2 (`AUTO`)** 전환 (안전 정지 → 홈 복귀 후 손가락 숫자 선택 모드 활성화) |
+| **`H`** | 일시정지 후 부팅 기본(대기) 자세(`REST_HOME_RAD`)로 복귀 |
+| **`0`** | 일시정지 후 수직 일자 중립 자세(`0°`)로 이동 |
+| **`R`** | `joint2` 기준 상완 각도 영점 초기화 |
+| **`ESC`** | 프로그램 종료 |
 
-### 4.2 Clone Repository
+### ④ 모드별 손동작 규칙 (오른손 기준)
+* **Mode 1 (`TRACKING`):**
+  * 상완 기울기 → `joint2` / 팔꿈치 굽힘 → `joint3` / 손목 꺾임 → `joint4`
+  * 손가락 **5개 또는 2개**: 그리퍼 열림 / 손가락 **0개(주먹)**: 그리퍼 닫힘
+* **Mode 2 (`AUTO`):**
+  * 오른손 손가락 **`1`**, **`2`**, **`3`** 중 하나를 약 **0.7초(20프레임)** 유지하면 해당 번호 물체 파지 요청이 1회 전송됩니다.
+  * 중복 실행 방지를 위해 작업 후 잠금이 걸리며, **주먹(`0`)**을 쥐면 다음 선택이 가능하도록 잠금이 해제됩니다.
 
-    git clone https://github.com/pilot3574-dotcom/2026_ros_lecture_project.git
-    cd 2026_ros_lecture_project
+---
 
-### 4.3 Install ROS Dependencies
+## 4. 팀원 개발 가이드 (Mode 2 비전 및 Pick & Place 구현)
 
-    sudo apt update
-    sudo apt install ros-humble-robot-state-publisher ros-humble-joint-state-publisher ros-humble-joint-state-publisher-gui ros-humble-rviz2 ros-humble-xacro python3-colcon-common-extensions
+`pick_place_node.py` 파일 내부에 표시된 두 곳의 작업 영역을 수정하면 됩니다.
 
-### 4.4 Python Environment
+1. **`PickPlaceServer.__init__` (`[팀원 작업 영역 1]`):**
+   * `self.ros_client`를 사용해 `/usb_cam/image_raw/compressed` 토픽을 구독하고 최신 프레임을 저장합니다.
+2. **`PickPlaceServer.execute_pick_and_place(self, object_id)` (`[팀원 작업 영역 2]`):**
+   * 전달받은 `object_id` (`1`, `2`, `3`)에 해당하는 색상을 OpenCV로 검출합니다.
+   * 검출 좌표를 바탕으로 `self.send_pose_rad(pose_dict, duration=1.5)`를 호출해 **접근 → 그리퍼 열기 → 파지 → 목표 지점 배치 → `REST_HOME_RAD` 복귀** 시퀀스를 작성합니다.
 
-    python3 -m venv --system-site-packages ~/mediapipe_env
-    source ~/mediapipe_env/bin/activate
-    python -m pip install --upgrade pip
-    python -m pip install -r requirements.txt
+---
 
-## 5. Build
+## 5. 디렉토리 구조
 
-    source /opt/ros/humble/setup.bash
-    colcon build --symlink-install
-    source install/setup.bash
-
-## 6. Execution
-
-### Terminal 1: RViz2
-
-    source /opt/ros/humble/setup.bash
-    source install/setup.bash
-    ros2 launch armpi_fpv_description display.launch.py
-
-### Terminal 2: Human Motion Tracking
-
-    source /opt/ros/humble/setup.bash
-    source install/setup.bash
-    source ~/mediapipe_env/bin/activate
-    python3 human_tracking.py
-
-ESC 키를 누르면 웹캠 프로그램이 종료됩니다.
-
-주의: /joint_states를 발행하는 다른 노드를 동시에 실행하지 않도록 합니다.
-
-## 7. ROS 2 Communication
-
-| Communication | Usage |
-|---|---|
-| Topic | 관절 상태 및 인식 데이터 |
-| Service | 모드 변경, 초기 자세 설정 |
-| Action | 관절 궤적 및 Pick & Place 작업 |
-
-현재 구현은 JointState Topic을 사용합니다.
-Service와 Action은 향후 개발 예정입니다.
-
-## 8. Development Roadmap
-
-1. Human Motion Tracking
-2. 손가락 제스처 기반 그리퍼 제어
-3. ROS 2 Robot Manager 및 모드 전환
-4. Gazebo 시뮬레이션
-5. ros2_control 관절 제어
-6. FollowJointTrajectory Action
-7. 카메라 기반 물체 인식
-8. TF2 좌표 변환
-9. MoveIt 2 경로 계획
-10. Pick & Place 구현
-
-## 9. Documentation
-
-- ArmPi_FPV_프로젝트_개발기록.md
-- ArmPi_FPV_향후_개발_로드맵.md
-
-## 10. Repository
-
-https://github.com/pilot3574-dotcom/2026_ros_lecture_project
+```text
+~/armpi_ros2_ws/
+├── human_tracking.py              # 웹캠 MediaPipe 인식 및 ROS 2 Action/Service 클라이언트
+├── pick_place_node.py             # ROS 2 Action(모드 전환) & Service(자동 파지) 서버
+├── setup_env.sh                   # 가상환경, 빌드, 'armpi' 단축키 자동 설정 스크립트
+├── models/                        # MediaPipe Pose / Hand Landmarker 모델 파일
+└── src/
+    ├── armpi_fpv_description/     # ArmPi FPV URDF, 3D 메쉬, 통합 Launch 파일
+    └── armpi_interfaces/          # SetMode.action 및 PickObject.srv 정의 패키지
+```

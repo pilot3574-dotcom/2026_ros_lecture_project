@@ -1,0 +1,11 @@
+# Goal
+string target_mode      # "TRACKING" 또는 "AUTO"
+---
+# Result
+bool success
+string active_mode
+string message
+---
+# Feedback
+string step_status
+float32 progress        # 0.0 ~ 1.0

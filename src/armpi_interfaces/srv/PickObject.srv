@@ -1,0 +1,6 @@
+# Request
+int32 object_id         # 1, 2, 3
+---
+# Response
+bool accepted
+string message
