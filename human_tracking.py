@@ -900,7 +900,7 @@ def main():
 
                             if current_mode == 'TRACKING':
                                 update_gesture(fingers, joint4_mode=args.joint4_mode)
-                            elif current_mode == 'AUTO':
+                            elif current_mode.startswith('AUTO'):
                                 if fingers == 0:
                                     auto_digit_candidate = None
                                     auto_digit_count += 1
@@ -912,8 +912,8 @@ def main():
                                         trigger_locked = False
                                         abort_pub.publish(String(data='STOP'))
                                         print(">>> [AUTO] 주먹(0) 확인 -> 현재 작업 즉시 중단 및 잠금 해제!")
-                                        
-                                elif fingers in (1, 2, 3) and not trigger_locked:
+                                elif fingers in (1, 2, 3) and not trigger_locked and current_mode == 'AUTO':
+                                    
                                     if fingers == auto_digit_candidate:
                                         auto_digit_count += 1
                                     else:
