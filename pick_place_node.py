@@ -22,6 +22,10 @@ JOINT_TOPICS = {
     'r_joint': '/r_joint_controller/command_duration',
 }
 
+# 손가락 번호 -> 로봇 쪽 gesture_pick.py가 집을 색
+OBJECT_COLORS = {1: 'red', 2: 'blue', 3: 'green'}
+PICK_TIMEOUT_SEC = 60.0  # 이 시간 안에 done/failed가 안 오면 취소
+
 REST_HOME_RAD = {
     'joint1': 0.0,
     'joint2': 0.5236,    # +30°
@@ -51,8 +55,16 @@ class PickPlaceServer(Node):
             pub.advertise()
             self.pubs[name] = pub
 
-        # [팀원 작업 영역 1] 로봇 카메라(/usb_cam/image_raw/compressed) 구독이 필요하면
-        # 여기에서 self.ros_client 를 이용해 roslibpy.Topic(...) 을 구독하세요.
+        # [팀원 작업 영역 1] 로봇 쪽 자동 파지 노드(robot_side/gesture_pick.py, ROS1) 연결
+        #   /gesture             (PC -> 로봇) "red" / "blue" / "green" / "cancel"
+        #   /gesture_pick/status (로봇 -> PC) "busy:<색>" / "done:<색>" / "failed:<색>" / "canceled" / "rejected:busy"
+        # 색 인식·좌표 계산·IK·집기/놓기는 로봇 컨테이너 안의 Hiwonder 라이브러리로 처리한다.
+        self.pick_cmd_pub = roslibpy.Topic(self.ros_client, '/gesture', 'std_msgs/String')
+        self.pick_cmd_pub.advertise()
+        self._pick_status = None
+        self._pick_status_event = threading.Event()
+        self.pick_status_sub = roslibpy.Topic(self.ros_client, '/gesture_pick/status', 'std_msgs/String')
+        self.pick_status_sub.subscribe(self._on_pick_status)
 
         self._action_server = ActionServer(
             self, SetMode, '/armpi/set_mode',
@@ -72,6 +84,17 @@ class PickPlaceServer(Node):
         msg = String()
         msg.data = mode_str
         self.mode_pub.publish(msg)
+
+    def _on_pick_status(self, msg):
+        status = msg.get('data', '')
+        self.get_logger().info(f'[ROBOT] {status}')
+        # busy는 진행 알림일 뿐이므로 대기를 끝내지 않는다
+        if not status.startswith('busy'):
+            self._pick_status = status
+            self._pick_status_event.set()
+
+    def send_pick_command(self, text):
+        self.pick_cmd_pub.publish(roslibpy.Message({'data': text}))
 
     def send_pose_rad(self, pose_rad, duration=1.5):
         for name, rad in pose_rad.items():
@@ -163,8 +186,27 @@ class PickPlaceServer(Node):
         접근 -> 파지 -> 이동 -> 배치 -> 홈 복귀(REST_HOME_RAD) 동작을 구현하는 함수입니다.
         관절 이동 명령은 self.send_pose_rad({'joint1': ..., ...}, duration=1.5) 를 사용하세요.
         """
-        self.get_logger().info(f'[TODO - 팀원 구현 영역] {object_id}번 물체 인식 및 Pick & Place 실행 자리')
-        time.sleep(1.0)  # 테스트용 더미 대기 (구현 시 삭제)
+        color = OBJECT_COLORS[object_id]
+        self._pick_status = None
+        self._pick_status_event.clear()
+
+        self.get_logger().info(f'{object_id}번 물체({color}) 자동 파지 요청 -> 로봇')
+        self.send_pick_command(color)
+
+        if not self._pick_status_event.wait(timeout=PICK_TIMEOUT_SEC):
+            self.get_logger().warn(f'{PICK_TIMEOUT_SEC:.0f}초 안에 완료되지 않아 작업을 취소합니다.')
+            self.send_pick_command('cancel')
+            self._pick_status_event.wait(timeout=5.0)
+
+        status = self._pick_status or 'timeout'
+        if status.startswith('done'):
+            self.get_logger().info(f'{object_id}번 물체({color}) 옮기기 완료')
+        else:
+            self.get_logger().warn(f'{object_id}번 물체({color}) 작업 실패/중단: {status}')
+
+        # gesture_pick.py는 자체 대기 자세로 끝나므로 팀 공통 홈 자세로 맞춘다
+        self.send_pose_rad(REST_HOME_RAD, duration=1.5)
+        time.sleep(1.6)
 
 
 def main():
@@ -175,6 +217,12 @@ def main():
     try:
         executor.spin()
     finally:
+        try:
+            node.send_pick_command('cancel')
+            node.pick_status_sub.unsubscribe()
+            node.pick_cmd_pub.unadvertise()
+        except Exception:
+            pass
         for p in node.pubs.values():
             p.unadvertise()
         node.ros_client.terminate()

@@ -16,7 +16,12 @@ Ubuntu 22.04(ROS 2 Humble) 환경에서 웹캠 기반 사람 팔·손 추적(**M
                                                 │
 [ROS 2 Action & Service 서버 (pick_place_node.py)] ◄──┘
    ├── Action (/armpi/set_mode): TRACKING ↔ AUTO 전환 시 즉시 정지 및 홈 자세(REST_HOME_RAD) 복귀
-   └── Service (/armpi/pick_object): 로봇 카메라 기반 물체 인식 및 Pick & Place 실행 (구현 영역)
+   └── Service (/armpi/pick_object): 1→red, 2→blue, 3→green 으로 변환해 로봇에 전달
+                                                │  rosbridge Topic
+                                                ▼  /gesture  ("red"/"blue"/"green"/"cancel")
+[로봇 Docker ROS1: robot_side/gesture_pick.py]
+   ├── 손목 카메라 LAB 색 인식 → 좌표 계산 → IK → 집기 → place_position에 놓기
+   └── /gesture_pick/status 로 결과 회신 ("done:<색>", "failed:<색>", "canceled" ...)
 ```
 
 ---
@@ -40,6 +45,19 @@ source ~/.bashrc
 
 ### ① 라즈베리파이(로봇) 측 확인
 유선 이더넷(`192.168.100.2`) 연결 후, 로봇 내부 Docker(`armpi_fpv`)에서 `rosbridge_websocket` 및 `usb_cam` 노드가 실행 중인지 확인합니다.
+
+**Mode 2(AUTO)를 쓰려면** 로봇 컨테이너 안에서 자동 파지 노드도 실행합니다.
+```bash
+# 제어 PC에서 로봇으로 파일 복사 (최초 1회 또는 수정 시)
+scp robot_side/gesture_pick.py <로봇계정>@192.168.100.2:~/
+# 로봇(Pi)에서 컨테이너로 복사 후 실행 (Hiwonder 워크스페이스가 source된 상태여야 함)
+docker cp ~/gesture_pick.py armpi_fpv:/home/ubuntu/gesture_pick.py
+docker exec -it armpi_fpv bash
+python3 /home/ubuntu/gesture_pick.py
+```
+* 실행 직후 로봇팔이 자체 대기 자세로 한 번 움직입니다.
+* 놓을 위치는 `gesture_pick.py` 상단 `place_position`(m 단위)에서 바꿉니다.
+* 단독 테스트: 컨테이너 안에서 `rostopic pub -1 /gesture std_msgs/String "data: 'red'"`
 
 ### ② 제어 PC 실행
 터미널에 아래 명령어 한 단어만 입력하면 Action/Service 서버와 웹캠 제어 창이 동시에 실행됩니다.
@@ -71,6 +89,10 @@ armpi
 
 ## 4. 팀원 개발 가이드 (Mode 2 비전 및 Pick & Place 구현)
 
+> **현재 구현:** 아래 두 작업 영역은 `robot_side/gesture_pick.py`(로봇 쪽 ROS1 노드)와 연결하는 방식으로 채워져 있습니다.
+> PC는 색 이름만 보내고 결과(`/gesture_pick/status`)를 기다리며, 60초 안에 완료되지 않으면 `cancel`을 보냅니다.
+> 작업이 끝나면 `REST_HOME_RAD`로 복귀합니다.
+
 `pick_place_node.py` 파일 내부에 표시된 두 곳의 작업 영역을 수정하면 됩니다.
 
 1. **`PickPlaceServer.__init__` (`[팀원 작업 영역 1]`):**
@@ -88,6 +110,8 @@ armpi
 ├── human_tracking.py              # 웹캠 MediaPipe 인식 및 ROS 2 Action/Service 클라이언트
 ├── pick_place_node.py             # ROS 2 Action(모드 전환) & Service(자동 파지) 서버
 ├── setup_env.sh                   # 가상환경, 빌드, 'armpi' 단축키 자동 설정 스크립트
+├── robot_side/
+│   └── gesture_pick.py            # [로봇 Docker ROS1] 색 블록 인식·집기·놓기 노드 (Mode 2)
 ├── models/                        # MediaPipe Pose / Hand Landmarker 모델 파일
 └── src/
     ├── armpi_fpv_description/     # ArmPi FPV URDF, 3D 메쉬, 통합 Launch 파일
