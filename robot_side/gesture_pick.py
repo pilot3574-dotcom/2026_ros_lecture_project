@@ -480,14 +480,17 @@ def move():
                         move_state = 2
                     else:
                         reset()
-                        initMove(delay=False)
+                        if running:
+                            initMove(delay=False)
                 elif not adjust and move_state == 2:
                     result = pick(grasps, have_adjust=True)
                     if not result:
                         reset()
-                        initMove(delay=False)
+                        if running:
+                            initMove(delay=False)
                     else:
                         move_state = 3
+
                 elif not adjust and move_state == 3:
                     if result:
                         position = copy.deepcopy(place_position[pick_color])
@@ -517,11 +520,12 @@ def move():
                     else:
                         placed = False
 
-                    initMove(delay=False)
                     with lock:
-                        was_running = running
-                        running = False
-                        target_data = ((), ())
+                      was_running = running
+                      running = False
+                      target_data = ((), ())
+                    if was_running:
+                        initMove(delay=False)
                     reset()
                     if placed:
                         publish_status(f"done:{pick_color}")

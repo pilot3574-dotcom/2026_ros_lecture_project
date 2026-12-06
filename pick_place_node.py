@@ -77,6 +77,21 @@ class PickPlaceServer(Node):
             self.handle_pick_object,
             callback_group=self.cb_group
         )
+
+        self._abort_sub = self.create_subscription(
+            String, '/armpi/abort_pick',
+            self._on_abort_pick,
+            10,
+            callback_group=self.cb_group
+        )
+
+        self._abort_sub = self.create_subscription(
+            String, '/armpi/abort_pick',
+            self._on_abort_pick,
+            10,
+            callback_group=self.cb_group
+        )
+
         self.publish_mode(self.active_mode)
         self.get_logger().info('ArmPi Action/Service 서버 준비 완료 (초기 모드: TRACKING)')
 
@@ -91,6 +106,20 @@ class PickPlaceServer(Node):
         # busy는 진행 알림일 뿐이므로 대기를 끝내지 않는다
         if not status.startswith('busy'):
             self._pick_status = status
+            self._pick_status_event.set()
+
+    def _on_abort_pick(self, msg):
+      if msg.data.strip().upper() == 'STOP' and self.is_busy:
+          self.get_logger().warn('[ABORT] 주먹(0) 중단 신호 수신 -> 현재 파지 작업 즉시 취소!')
+          self.send_pick_command('cancel')
+          self._pick_status = 'canceled'
+          self._pick_status_event.set()
+
+    def _on_abort_pick(self, msg):
+        if msg.data.strip().upper() == 'STOP' and self.is_busy:
+            self.get_logger().warn('[ABORT] 주먹(0) 중단 신호 수신 -> 현재 파지 작업 즉시 취소!')
+            self.send_pick_command('cancel')
+            self._pick_status = 'canceled'
             self._pick_status_event.set()
 
     def send_pick_command(self, text):

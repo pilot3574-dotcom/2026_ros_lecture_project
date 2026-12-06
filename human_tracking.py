@@ -691,6 +691,7 @@ def main():
     ros2_node = rclpy.create_node('human_tracking_client')
     mode_action_client = ActionClient(ros2_node, SetMode, '/armpi/set_mode')
     pick_srv_client = ros2_node.create_client(PickObject, '/armpi/pick_object')
+    abort_pub = ros2_node.create_publisher(String, '/armpi/abort_pick', 10)
 
     current_mode = 'TRACKING'
     auto_digit_candidate = None
@@ -901,10 +902,17 @@ def main():
                                 update_gesture(fingers, joint4_mode=args.joint4_mode)
                             elif current_mode == 'AUTO':
                                 if fingers == 0:
+                                    auto_digit_candidate = None
                                     auto_digit_count += 1
-                                    if auto_digit_count >= 6 and trigger_locked:
+                                    cv2.putText(
+                                        frame, f"ABORT / RESET: {min(auto_digit_count, 8)}/8",
+                                        (20, 220), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (0, 0, 255), 2
+                                    )
+                                    if auto_digit_count == 8:
                                         trigger_locked = False
-                                        print(">>> [AUTO] 주먹(0) 확인 -> 잠금 해제")
+                                        abort_pub.publish(String(data='STOP'))
+                                        print(">>> [AUTO] 주먹(0) 확인 -> 현재 작업 즉시 중단 및 잠금 해제!")
+                                        
                                 elif fingers in (1, 2, 3) and not trigger_locked:
                                     if fingers == auto_digit_candidate:
                                         auto_digit_count += 1
