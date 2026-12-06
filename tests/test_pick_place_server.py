@@ -245,3 +245,23 @@ def test_shutdown_during_pick_sends_cancel(make_system):
     s.server.stop()
     time.sleep(0.5)
     assert any(g['msg']['data'] == 'cancel' for g in s.mock.gestures()), 'cancel 이 로봇에 도착하지 않음'
+
+
+def test_double_ctrl_c_during_pick_clean(make_system):
+    """ros2 launch + 터미널 Ctrl+C 로 종료 신호가 2번 와도 Traceback 없이 cancel 을 보내고 종료."""
+    import signal as _signal
+    s = make_system('--pick-behavior', 'busy_only')
+    c = s.client
+    c.set_mode('AUTO')
+    assert c.pick(1).accepted
+    time.sleep(1.0)
+    c.close()
+    s.client = None
+    s.server.proc.send_signal(_signal.SIGINT)
+    time.sleep(0.1)
+    s.server.proc.send_signal(_signal.SIGINT)
+    s.server.stop()
+    time.sleep(0.5)
+    out = s.server.output()
+    assert 'Traceback' not in out, out[-1500:]
+    assert any(g['msg']['data'] == 'cancel' for g in s.mock.gestures())

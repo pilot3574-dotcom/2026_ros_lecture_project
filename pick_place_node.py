@@ -1,5 +1,6 @@
 
 import argparse
+import signal
 import sys
 import threading
 import time
@@ -320,6 +321,8 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
+        # 정리 중 두 번째 Ctrl+C(ros2 launch + 터미널)가 와도 cancel 전송·종료를 끝까지 수행
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
         try:
             if node.robot_connected():
                 node.send_pick_command('cancel')

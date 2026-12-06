@@ -1,6 +1,7 @@
 import argparse
 import math
 import os
+import signal
 import time
 
 
@@ -1317,6 +1318,8 @@ def main():
         print("\n>>> Ctrl+C 입력 -> 프로그램 종료")
 
     finally:
+
+        signal.signal(signal.SIGINT, signal.SIG_IGN)  # 정리 중 두 번째 Ctrl+C 무시
 
         cap.release()
 
