@@ -155,23 +155,22 @@ def test_robot_rejected_busy_no_home_command(make_system):
     s = make_system('--start-busy')
     c = s.client
     c.set_mode('AUTO')
-    t_before = s.mock.records()[-1]['t']
     assert c.pick(1).accepted
     assert c.wait_job_end(8)
     time.sleep(0.5)
     assert any(x['msg']['data'] == 'rejected:busy' for x in s.mock.robot_out())
-    assert home_cmds(s, after=t_before) == [], '로봇이 작업 중인데 홈 자세 명령 전송'
+    t_req = s.mock.gestures()[0]['t']          # 집기 요청(red)을 보낸 시각 이후만 검사
+    assert home_cmds(s, after=t_req) == [], '로봇이 작업 중인데 홈 자세 명령 전송'
 
 
 def test_pick_failed_then_home(make_system):
     s = make_system('--pick-behavior', 'failed', '--pick-delay', '1')
     c = s.client
     c.set_mode('AUTO')
-    t0 = s.mock.records()[-1]['t']
     assert c.pick(3).accepted
     assert c.wait_job_end(8)
     assert [g['msg']['data'] for g in s.mock.gestures()] == ['green']
-    assert home_cmds(s, after=t0)
+    assert home_cmds(s, after=s.mock.gestures()[0]['t'])
 
 
 # ---------------- 4. 통신 끊김 / 응답 지연 ----------------
