@@ -66,6 +66,15 @@ def test_auto_holding_digit_does_not_repeat_pick(make_system):
     assert colors == ['blue'], f'같은 숫자 유지로 반복 집기 발생: {colors}'
 
 
+def test_auto_fist_unlock_then_next_pick(make_system):
+    """작업 완료 후 주먹(0)으로 잠금을 풀면 다음 숫자 선택이 정상 동작해야 한다."""
+    s = make_system('--pick-behavior', 'done', '--pick-delay', '1')
+    rc, out = run_ht(s, to_auto() + [{'frames': 30, 'hand': 2}, {'frames': 120},
+                                     {'frames': 15, 'hand': 0}, {'frames': 30, 'hand': 3}, {'frames': 120}])
+    assert rc == 0, out[-1500:]
+    assert [g['msg']['data'] for g in s.mock.gestures()] == ['blue', 'green']
+
+
 # ---------------- 3. 작업 중단 (주먹) ----------------
 def test_fist_aborts_running_pick(make_system):
     s = make_system('--pick-behavior', 'busy_only')
