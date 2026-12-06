@@ -20,6 +20,9 @@ import rospy
 import signal
 import threading
 import numpy as np
+import base64
+
+from sensor_msgs.msg import CompressedImage
 
 from sensor_msgs.msg import Image
 from std_msgs.msg import String
@@ -608,9 +611,16 @@ def color_sort(img, target):
             0, size[1], 0, img_h
         ))
 
-        if abs(centerX - last_x) <= 5 and abs(centerY - last_y) <= 5 and not start_move:
+        # 검출 중심점(초록 원)과 목표 조준점(빨간 십자) 표시
+        cv2.circle(img, (centerX, centerY), 6, (0, 255, 0), -1)
+        cv2.drawMarker(img, (center_x, color_y_adjust), (0, 0, 255), cv2.MARKER_CROSS, 20, 2)
+        state_txt = "ADJUST" if adjust else ("APPROACH" if approach else "LOCK")
+        cv2.putText(img, f"{color_area_max} [{state_txt}] ({centerX},{centerY}) Y:{Y:.3f}",
+                    (15, 35), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (0, 255, 0), 2)
+
+        if abs(centerX - last_x) <= 8 and abs(centerY - last_y) <= 8 and not start_move:
             count_d += 1
-            if count_d > 5:
+            if count_d > 2:  # 기존 5 -> 2 (정지 확인 3프레임으로 단축)
                 count_d = 0
                 start_move = True
                 set_rgb(
@@ -618,7 +628,7 @@ def color_sort(img, target):
                     common.range_rgb[color_area_max][1],
                     common.range_rgb[color_area_max][0]
                 )
-                rospy.sleep(0.1)
+                rospy.sleep(0.05)
 
                 if 298 + d_color_map < centerY <= 424 + d_color_map:
                     Y = misc.map(centerY, 298 + d_color_map, 424 + d_color_map, 0.12, 0.12 - 0.04)
@@ -664,11 +674,12 @@ def color_sort(img, target):
             else:
                 dy = 0
 
-            if abs(dx) < 0.1 and abs(dy) < 0.0001 and (
+            # 허용 오차 완화(dx < 1.5, dy < 0.003) 및 연속 확인 3프레임으로 단축
+            if abs(dx) < 1.5 and abs(dy) < 0.003 and (
                 abs(last_box_rotation_angle - rect[2]) <= 10 or abs(last_box_rotation_angle - rect[2]) >= 80
             ):
                 count += 1
-                if (adjust and count > 10) or (not adjust and count >= 10):
+                if (adjust and count > 3) or (not adjust and count >= 3):
                     count = 0
                     if adjust:
                         adjust = False
@@ -688,10 +699,10 @@ def color_sort(img, target):
                 if target:
                     servo_data = target[1]
                     bus_servo_control.set_servos(
-                        joints_pub, 0.1,
+                        joints_pub, 0.08,
                         ((3, servo_data[3]), (4, servo_data[2]), (5, servo_data[1]), (6, int(x_dis)))
                     )
-                    rospy.sleep(0.1)
+                    rospy.sleep(0.05)
                     last_x_dis = x_dis
                     last_y_dis = y_dis
                 else:
@@ -699,7 +710,6 @@ def color_sort(img, target):
             else:
                 bus_servo_control.set_servos(joints_pub, 0.02, ((6, int(x_dis)),))
 
-            last_box_rotation_angle = rect[2]
     else:
         count_timeout += 1
         if count_timeout > 20:
@@ -722,11 +732,19 @@ def run():
         if stop_state:
             stop_state = 0
             initMove(delay=False)
+            cv2.putText(image, "IDLE - Waiting /gesture", (15, 35),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 255), 2)
 
     img_h, img_w = image.shape[:2]
     cv2.line(image, (int(img_w / 2 - 10), int(img_h / 2)), (int(img_w / 2 + 10), int(img_h / 2)), (0, 255, 255), 2)
     cv2.line(image, (int(img_w / 2), int(img_h / 2 - 10)), (int(img_w / 2), int(img_h / 2 + 10)), (0, 255, 255), 2)
     image_pub.publish(common.cv2_image2ros(image))
+    ok, buf = cv2.imencode('.jpg', image, [int(cv2.IMWRITE_JPEG_QUALITY), 60])
+    if ok:
+        cmsg = CompressedImage()
+        cmsg.format = 'jpeg'
+        cmsg.data = buf.tobytes()
+        image_comp_pub.publish(cmsg)
 
 
 image_queue = queue.Queue(maxsize=2)
@@ -794,6 +812,7 @@ if __name__ == '__main__':
 
     joints_pub = rospy.Publisher('/servo_controllers/port_id_1/multi_id_pos_dur', MultiRawIdPosDur, queue_size=1)
     image_pub = rospy.Publisher('/gesture_pick/image_result', Image, queue_size=1)
+    image_comp_pub = rospy.Publisher('/gesture_pick/image_result/compressed', CompressedImage, queue_size=1)
     buzzer_pub = rospy.Publisher('/ros_robot_controller/set_buzzer', BuzzerState, queue_size=1)
     rgb_pub = rospy.Publisher('/ros_robot_controller/set_rgb', RGBsState, queue_size=1)
     status_pub = rospy.Publisher('/gesture_pick/status', String, queue_size=10)

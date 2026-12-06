@@ -8,6 +8,8 @@ import time
 import cv2
 import mediapipe as mp
 import roslibpy
+import base64
+import numpy as np
 import rclpy
 
 from rclpy.action import ActionClient
@@ -670,6 +672,21 @@ def main():
 
     print("rosbridge 연결 성공!")
 
+    latest_robot_frame = None
+
+    def on_robot_cam(msg):
+        nonlocal latest_robot_frame
+        raw = base64.b64decode(msg['data'])
+        arr = np.frombuffer(raw, dtype=np.uint8)
+        img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+        if img is not None:
+            latest_robot_frame = img
+
+    robot_cam_sub = roslibpy.Topic(
+        ros_client, '/gesture_pick/image_result/compressed', 'sensor_msgs/CompressedImage'
+    )
+    robot_cam_sub.subscribe(on_robot_cam)
+
     rclpy.init()
     ros2_node = rclpy.create_node('human_tracking_client')
     mode_action_client = ActionClient(ros2_node, SetMode, '/armpi/set_mode')
@@ -1199,6 +1216,9 @@ def main():
 
 
                 cv2.imshow("ArmPi FPV Real Robot Control", frame)
+
+                if latest_robot_frame is not None:
+                    cv2.imshow("ArmPi Wrist Camera", latest_robot_frame)
 
 
 
