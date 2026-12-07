@@ -1,6 +1,7 @@
 import argparse
 import math
 import os
+import signal
 import time
 
 
@@ -696,16 +697,23 @@ def main():
     current_mode = 'TRACKING'
     auto_digit_candidate = None
     auto_digit_count = 0
+    fist_count = 0          # AUTO 모드 주먹(0) 연속 프레임 수 (숫자 선택 카운트와 분리)
     trigger_locked = False
 
     def on_mode_msg(msg):
-        nonlocal current_mode, armed, trigger_locked, auto_digit_count
+        nonlocal current_mode, armed, trigger_locked, auto_digit_count, auto_digit_candidate, fist_count
+        prev_mode = current_mode
         current_mode = msg.data
         if current_mode != 'TRACKING':
             armed = False
         if current_mode == 'AUTO':
-            trigger_locked = False
             auto_digit_count = 0
+            auto_digit_candidate = None
+            fist_count = 0
+            # 작업이 끝나 AUTO_BUSY -> AUTO 로 돌아온 경우에는 잠금 유지 (같은 숫자를 들고 있어도 반복 집기 방지)
+            # 다음 선택은 주먹(0)으로 잠금을 해제한 뒤 가능 / 모드 전환으로 AUTO 에 들어온 경우만 바로 해제
+            if not prev_mode.startswith('AUTO_BUSY'):
+                trigger_locked = False
 
     ros2_node.create_subscription(String, '/armpi/current_mode', on_mode_msg, 10)
 
@@ -903,16 +911,18 @@ def main():
                             elif current_mode.startswith('AUTO'):
                                 if fingers == 0:
                                     auto_digit_candidate = None
-                                    auto_digit_count += 1
+                                    auto_digit_count = 0
+                                    fist_count += 1
                                     cv2.putText(
-                                        frame, f"ABORT / RESET: {min(auto_digit_count, 8)}/8",
+                                        frame, f"ABORT / RESET: {min(fist_count, 8)}/8",
                                         (20, 220), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (0, 0, 255), 2
                                     )
-                                    if auto_digit_count == 8:
+                                    if fist_count == 8:
                                         trigger_locked = False
                                         abort_pub.publish(String(data='STOP'))
                                         print(">>> [AUTO] 주먹(0) 확인 -> 현재 작업 즉시 중단 및 잠금 해제!")
                                 elif fingers in (1, 2, 3) and not trigger_locked and current_mode == 'AUTO':
+                                    fist_count = 0
                                     
                                     if fingers == auto_digit_candidate:
                                         auto_digit_count += 1
@@ -932,6 +942,7 @@ def main():
                                 else:
                                     auto_digit_candidate = None
                                     auto_digit_count = 0
+                                    fist_count = 0
 
 
 
@@ -1243,6 +1254,10 @@ def main():
                     armed = False
                     request_mode_switch('AUTO')
 
+                elif key in (32, ord('h'), ord('H'), ord('0')) and current_mode != 'TRACKING':
+                    # AUTO / 모드 전환 중에는 자동 집기 동작과 충돌하므로 직접 모터 명령 키를 막는다
+                    print(f">>> [무시] {current_mode} 상태에서는 SPACE/H/0 키를 사용할 수 없습니다. "
+                          "(AUTO 작업 중단은 주먹, 수동 제어는 '1' 로 TRACKING 전환)")
                 elif key == 32:  # SPACE
                     armed = not armed
                     if armed:
@@ -1299,7 +1314,12 @@ def main():
 
 
 
+    except KeyboardInterrupt:
+        print("\n>>> Ctrl+C 입력 -> 프로그램 종료")
+
     finally:
+
+        signal.signal(signal.SIGINT, signal.SIG_IGN)  # 정리 중 두 번째 Ctrl+C 무시
 
         cap.release()
 
@@ -1312,8 +1332,8 @@ def main():
         ros_client.terminate()
 
         ros2_node.destroy_node()
-        
-        rclpy.shutdown()
+
+        rclpy.try_shutdown()  # Ctrl+C 시 이미 종료된 경우에도 오류 없이 처리
 
         print("ArmPi FPV 실물 제어 종료")
 
