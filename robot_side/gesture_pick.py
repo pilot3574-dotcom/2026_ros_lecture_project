@@ -47,8 +47,8 @@ place_position = {
 # --------------------------------------------
 
 d_color_map = 30
-color_z_min = 0.01
-color_z_max = 0.015
+color_z_min = 0.003   # 집기 높이 하한(m) - 덜 내려가면 0.005(5mm)씩 더 낮추기 (예: 0.0, -0.005)
+color_z_max = 0.008   # 집기 높이 상한(m) - 기존 0.015에서 7mm 낮춤
 d_color_y = 20
 color_y_adjust = 400
 center_x = 320
@@ -622,9 +622,9 @@ def color_sort(img, target):
         cv2.putText(img, f"{color_area_max} [{state_txt}] ({centerX},{centerY}) Y:{Y:.3f}",
                     (15, 35), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (0, 255, 0), 2)
 
-        if abs(centerX - last_x) <= 8 and abs(centerY - last_y) <= 8 and not start_move:
+        if abs(centerX - last_x) <= 5 and abs(centerY - last_y) <= 5 and not start_move:
             count_d += 1
-            if count_d > 2:  # 기존 5 -> 2 (정지 확인 3프레임으로 단축)
+            if count_d > 5:
                 count_d = 0
                 start_move = True
                 set_rgb(
@@ -632,7 +632,7 @@ def color_sort(img, target):
                     common.range_rgb[color_area_max][1],
                     common.range_rgb[color_area_max][0]
                 )
-                rospy.sleep(0.05)
+                rospy.sleep(0.1)
 
                 if 298 + d_color_map < centerY <= 424 + d_color_map:
                     Y = misc.map(centerY, 298 + d_color_map, 424 + d_color_map, 0.12, 0.12 - 0.04)
@@ -678,12 +678,11 @@ def color_sort(img, target):
             else:
                 dy = 0
 
-            # 허용 오차 완화(dx < 1.5, dy < 0.003) 및 연속 확인 3프레임으로 단축
-            if abs(dx) < 1.5 and abs(dy) < 0.003 and (
+            if abs(dx) < 0.1 and abs(dy) < 0.0001 and (
                 abs(last_box_rotation_angle - rect[2]) <= 10 or abs(last_box_rotation_angle - rect[2]) >= 80
             ):
                 count += 1
-                if (adjust and count > 3) or (not adjust and count >= 3):
+                if (adjust and count > 10) or (not adjust and count >= 10):
                     count = 0
                     if adjust:
                         adjust = False
@@ -703,16 +702,18 @@ def color_sort(img, target):
                 if target:
                     servo_data = target[1]
                     bus_servo_control.set_servos(
-                        joints_pub, 0.08,
+                        joints_pub, 0.1,
                         ((3, servo_data[3]), (4, servo_data[2]), (5, servo_data[1]), (6, int(x_dis)))
                     )
-                    rospy.sleep(0.05)
+                    rospy.sleep(0.1)
                     last_x_dis = x_dis
                     last_y_dis = y_dis
                 else:
                     bus_servo_control.set_servos(joints_pub, 0.02, ((6, int(x_dis)),))
             else:
                 bus_servo_control.set_servos(joints_pub, 0.02, ((6, int(x_dis)),))
+
+            last_box_rotation_angle = rect[2]
 
     else:
         count_timeout += 1
