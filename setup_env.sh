@@ -11,10 +11,10 @@ source /opt/ros/humble/setup.bash
 cd ~/armpi_ros2_ws
 colcon build --symlink-install
 
-echo "=== 3. 'armpi' 실행 단축키(~/.bashrc) 등록 ==="
+echo "=== 3. 'safearm' 실행 단축키(~/.bashrc) 등록 ==="
 chmod +x ~/armpi_ros2_ws/run_armpi.sh
-sed -i '/alias armpi=/d' ~/.bashrc
-echo "alias armpi='bash ~/armpi_ros2_ws/run_armpi.sh'" >> ~/.bashrc
+sed -i '/alias safearm=/d' ~/.bashrc
+echo "alias safearm='bash ~/armpi_ros2_ws/run_armpi.sh'" >> ~/.bashrc
 
 echo "=== 설치 완료! ==="
-echo "새 터미널을 열거나 'source ~/.bashrc' 입력 후 'armpi' 명령으로 실행하세요."
+echo "새 터미널을 열거나 'source ~/.bashrc' 입력 후 'safearm' 명령으로 실행하세요."

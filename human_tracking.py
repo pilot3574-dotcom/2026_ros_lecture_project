@@ -198,17 +198,22 @@ def count_fingers(landmarks):
 
 
     thumb_distance = math.dist(
-
         [landmarks[4].x, landmarks[4].y, landmarks[4].z],
-
         [landmarks[5].x, landmarks[5].y, landmarks[5].z]
-
     )
 
+    thumb_tip_to_pinky = math.dist(
+        [landmarks[4].x, landmarks[4].y],
+        [landmarks[17].x, landmarks[17].y]
+    )
 
+    thumb_ip_to_pinky = math.dist(
+        [landmarks[3].x, landmarks[3].y],
+        [landmarks[17].x, landmarks[17].y]
+    )
 
-    if palm_width > 0 and thumb_distance / palm_width > 0.65:
-
+    # 엄지가 바깥쪽으로 확실히 펼쳐진 경우에만 카운트 (1, 2 제스처 시 엄지 오인식 방지)
+    if palm_width > 0 and thumb_distance / palm_width > 0.78 and thumb_tip_to_pinky > thumb_ip_to_pinky * 1.05:
         count += 1
 
 

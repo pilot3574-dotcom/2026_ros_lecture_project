@@ -1,0 +1,122 @@
+================================================================================
+ArmPi FPV 실물 로봇 연결 및 트러블슈팅 체크리스트 (제어 PC ↔ Raspberry Pi 5)
+================================================================================
+
+[기본 네트워크 & 실행 정보]
+- 제어 PC (Ubuntu 22.04 / ROS 2 Humble) 유선 IP : 192.168.100.1/24 (인터페이스: enx5414a7e5403e)
+- 로봇 제어기 (Raspberry Pi 5 / ROS 1 Docker) IP : 192.168.100.2/24 (유선 프로필: Wired connection 1)
+- rosbridge 포트 : 9090 (ws://192.168.100.2:9090)
+- 제어 PC 통합 실행 명령 : safearm (또는 기존 alias 등록 시 armpi)
+
+
+--------------------------------------------------------------------------------
+1. 정상 연결 순서 (로봇 전원 인가 후 매번 확인할 절차)
+--------------------------------------------------------------------------------
+
+[Step 1] 전원 및 물리 연결 확인
+1) ArmPi FPV 확장 보드의 메인 전원 스위치를 켭니다. (배터리 부족 시 반드시 전용 DC 충전기 연결)
+2) 라즈베리파이 5 본체 측면의 녹색 ACT LED가 약 20~30초간 불규칙하게 깜빡이며 OS 부팅이 완료될 때까지 약 40초 대기합니다.
+3) 제어 PC의 USB 이더넷 어댑터와 라즈베리파이 랜 포트 양쪽의 링크 LED 점등을 확인합니다.
+
+[Step 2] 제어 PC 유선 IP 및 Ping 확인 (제어 PC 터미널)
+$ ip -br a
+-> enx5414a7e5403e 가 UP 상태이고 192.168.100.1/24 가 할당되어 있는지 확인합니다.
+   (만약 10.42.0.1 등 다른 IP로 바뀌어 있다면 아래 명령으로 원복)
+   $ nmcli connection modify "Wired connection 1" ipv4.addresses 192.168.100.1/24 ipv4.method manual
+   $ nmcli connection up "Wired connection 1"
+
+$ ping -c 3 192.168.100.2
+-> 0% packet loss 출력 시 1단계 통과.
+
+[Step 3] 라즈베리파이 Docker 컨테이너 및 ROS 1 노드 가동 확인
+$ ssh pi@192.168.100.2 "docker start armpi_fpv && docker exec -d -u ubuntu armpi_fpv bash /home/ubuntu/start_robot_nodes.sh"
+$ sleep 3
+$ ssh pi@192.168.100.2 "docker exec -u ubuntu armpi_fpv bash -c 'source /opt/ros/noetic/setup.bash && source /home/ubuntu/armpi_fpv/devel/setup.bash && export ROS_MASTER_URI=http://127.0.0.1:11311 && rosnode list'"
+-> 아래 4개 핵심 노드가 모두 떠 있는지 확인합니다:
+   - /rosbridge_websocket
+   - /hiwonder_servo_manager
+   - /usb_cam
+   - /gesture_pick
+
+[Step 4] 9090 포트 도달 확인 및 통합 시스템 실행 (제어 PC 터미널)
+$ nc -zv -w 2 192.168.100.2 9090
+-> "Connection to 192.168.100.2 9090 port [tcp/*] succeeded!" 출력 확인 후 실행:
+$ safearm
+-> 터미널에 "rosbridge 연결 성공!" 로그가 뜨고 웹캠 창 2개(ArmPi FPV Real Robot Control, ArmPi Wrist Camera)가 열리면 완료.
+
+
+--------------------------------------------------------------------------------
+2. 어제 발생한 실패 사례별 원인 및 즉시 해결 대비책
+--------------------------------------------------------------------------------
+
+[문제 A] ping 192.168.100.2 가 100% packet loss 또는 Destination Host Unreachable 인 경우
+* 원인:
+  1) 배터리 전압 부족으로 라즈베리파이 5가 부팅 중 재부팅되거나 전원이 차단됨.
+  2) 라즈베리파이의 192.168.100.2 고정 IP가 풀리고, 제어 PC에 DHCP 서버가 없어 약 45초 뒤 라즈베리파이 eth0가 내려감.
+  3) 제어 PC의 유선 프로필이 임시 shared(10.42.0.1) 상태로 남아 있음.
+* 대비책 (순서대로 진행):
+  1) DC 충전기를 로봇에 꽂고 재부팅 후 40초 대기.
+  2) 제어 PC를 임시 DHCP 서버(shared)로 바꿔 라즈베리파이를 붙잡은 뒤 SSH로 고정 IP 재저장:
+     $ nmcli connection modify "Wired connection 1" ipv4.method shared ipv4.addresses ""
+     $ nmcli connection up "Wired connection 1"
+     $ sleep 15
+     $ ip neigh show dev enx5414a7e5403e
+     -> 출력된 10.42.0.xxx 주소로 SSH 접속하여 고정 IP 영구 저장:
+     $ ssh pi@<확인된_10.42.0.xxx> "sudo nmcli connection modify 'Wired connection 1' ipv4.addresses 192.168.100.2/24 ipv4.method manual connection.autoconnect yes && nohup sudo nmcli connection up 'Wired connection 1' >/dev/null 2>&1 &"
+  3) 제어 PC를 다시 192.168.100.1/24 로 복구:
+     $ nmcli connection modify "Wired connection 1" ipv4.addresses 192.168.100.1/24 ipv4.method manual
+     $ nmcli connection up "Wired connection 1"
+     $ ping -c 3 192.168.100.2
+  4) (유선이 끝까지 안 잡힐 때 우회 방법) 라즈베리파이 자체 Wi-Fi 핫스팟(HW-로 시작)에 연결 후 ssh pi@192.168.149.1 로 접속해 eth0 설정 복구.
+
+
+[문제 B] ping은 되는데 9090 포트(rosbridge) 연결만 시간 초과(timed out) 나는 경우
+* 원인:
+  1) 라즈베리파이 iptables NAT 테이블의 PREROUTING 규칙이 외부 9090 패킷을 가로채 잘못된 Docker 내부 IP로 넘김.
+  2) rosbridge_websocket 이 127.0.0.1 로만 바인딩되었거나 꺼져 있음.
+* 대비책:
+  1) 라즈베리파이 호스트(pi@raspberrypi)에서 PREROUTING 가로채기 규칙 초기화:
+     $ ssh pi@192.168.100.2 "sudo iptables -t nat -F PREROUTING && sudo iptables-legacy -t nat -F PREROUTING 2>/dev/null || true"
+  2) 컨테이너 내부에서 address:=0.0.0.0 으로 rosbridge 실행 확인:
+     $ ssh pi@192.168.100.2 "docker exec -d -u ubuntu armpi_fpv bash -c 'source /opt/ros/noetic/setup.bash && source /home/ubuntu/armpi_fpv/devel/setup.bash && pkill -f rosbridge_websocket; roslaunch rosbridge_server rosbridge_websocket.launch address:=0.0.0.0 unregister_timeout:=3600000'"
+
+
+[문제 C] 라즈베리파이에서 gesture_pick.py 실행 시 "No module named 'warehouse'" 오류 발생
+* 원인:
+  - /opt/ros/noetic/setup.bash 만 로드하고 ArmPi 전용 캐킨 워크스페이스(/home/ubuntu/armpi_fpv/devel/setup.bash)를 source 하지 않음.
+* 대비책:
+  - 반드시 두 setup.bash 를 모두 source 한 뒤 실행 (start_robot_nodes.sh 에는 이미 반영되어 있음):
+    $ source /opt/ros/noetic/setup.bash
+    $ source /home/ubuntu/armpi_fpv/devel/setup.bash
+
+
+[문제 D] "Unable to register with master node [http://localhost:11311]" 또는 bringup.launch 전체 종료 현상
+* 원인:
+  - 기본 bringup.launch 안의 데모 노드(object_tracking 등)에 required="true"가 걸려 있어, 데모 노드 하나가 죽으면 내장 rosmaster 와 서보·카메라·rosbridge 노드까지 전부 함께 종료됨.
+* 대비책:
+  - 기본 bringup.launch 대신 데모 노드를 제거한 custom_bringup.launch 를 사용하고, roscore 를 독립 실행으로 고정:
+    $ export ROS_MASTER_URI=http://127.0.0.1:11311
+    $ export ROS_IP=127.0.0.1
+    $ nohup roscore </dev/null >/tmp/roscore.log 2>&1 &
+    $ nohup roslaunch armpi_fpv_bringup custom_bringup.launch </dev/null >/tmp/bringup.log 2>&1 &
+  - 기존 데모 노드(/object_pallezting, /object_sorting, /object_tracking)가 떠 있으면 서보 제어권 충돌이 발생하므로 반드시 kill 후 gesture_pick.py 실행.
+
+
+[문제 E] 연결은 되었는데 로봇 관절이 전혀 움직이지 않을 때
+* 점검 순서:
+  1) 제어 창이 [TRACKING] PAUSED 상태인지 확인 -> SPACE 키를 눌러 ARMED 로 변경해야 움직임.
+  2) H 키(홈 자세)나 0 키(수직 자세)를 눌렀을 때도 힘이 없으면 확장 보드 메인 전원 스위치(7.4V 모터 전원)가 꺼져 있거나 배터리 방전 상태임.
+  3) rostopic info /joint2_controller/command_duration 실행 시 Subscribers 에 /hiwonder_servo_manager 가 떠 있는지 확인.
+
+
+--------------------------------------------------------------------------------
+3. 실행 후 안전 조작 단축키 요약
+--------------------------------------------------------------------------------
+- H     : 안전 일시정지 후 부팅 기본 대기 자세(REST_HOME_RAD) 복귀 (연결 직후 가장 먼저 테스트 권장)
+- SPACE : [Mode 1] 팔 추적 제어 시작(ARMED) / 즉시 일시정지(PAUSED)
+- 1     : Mode 1 (TRACKING) 전환 (정지 -> 홈 복귀 후 팔 추적)
+- 2     : Mode 2 (AUTO) 전환 (정지 -> 홈 복귀 후 손가락 1:빨강, 2:파랑, 3:초록 파지, 주먹 0:즉시 중단)
+- 0     : 일시정지 후 수직 일자 중립 자세(0도) 이동
+- R     : joint2 상완 각도 영점 초기화
+- ESC   : 프로그램 종료
+================================================================================
