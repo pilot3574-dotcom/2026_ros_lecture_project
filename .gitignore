@@ -1,6 +1,20 @@
+# ROS 2 build files
 build/
 install/
 log/
+
+# Python cache
 __pycache__/
-*.pyc
+*.py[cod]
+
+# IDE
 .vscode/
+.idea/
+
+# Backup files
+*.bak
+*~
+
+# Log and temporary files
+*.log
+.DS_Store
